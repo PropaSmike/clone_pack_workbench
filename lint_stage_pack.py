@@ -798,20 +798,26 @@ def donor_stdat_names(donor, vanilla_files):
     return names
 
 
-def stdat_aliases(place, donor, trees, vanilla_files, shipped_paths):
+def stdat_aliases(place, donor, trees, vanilla_files, shipped_paths, normal_tree="normal"):
     """The behaviour donor's `.stdat` files under their own names, for every
     tree the pack has, unless the pack ships that name there. The stage code
-    asks for each by basename; a renamed one is never read."""
+    asks for each by basename; a renamed one is never read. With normal_tree =
+    "battle" the Normal form asks for the donor's Normal-form names in the
+    battle tree; where both forms use one name, the battle form's file stays."""
     aliases = {}
-    for tree, basenames in sorted(donor_stdat_names(donor, vanilla_files).items()):
-        if tree not in trees:
+    taken = set()
+    donor_names = donor_stdat_names(donor, vanilla_files)
+    pairs = [(tree, normal_tree if tree == "normal" else tree) for tree in sorted(donor_names)]
+    for donor_tree, our_tree in sorted(pairs, key=lambda pair: pair[0] != pair[1]):
+        if our_tree not in trees:
             continue
-        our_dir = "stage/%s/%s/param" % (place, tree)
-        for basename in sorted(basenames):
+        our_dir = "stage/%s/%s/param" % (place, our_tree)
+        for basename in sorted(donor_names[donor_tree]):
             ours = "%s/%s" % (our_dir, basename)
-            if ours in shipped_paths:
+            if ours in shipped_paths or ours in taken:
                 continue
-            source = "stage/%s/%s/param/%s" % (donor, tree, basename)
+            taken.add(ours)
+            source = "stage/%s/%s/param/%s" % (donor, donor_tree, basename)
             aliases.setdefault(source, []).append(ours)
     return aliases
 
@@ -870,9 +876,10 @@ def share_missing_from_donor(place, donor, tree_sources, vanilla_files, tree):
     return shares
 
 
-def check_stdat_names(config, place, donor, vanilla_files):
+def check_stdat_names(config, place, donor, vanilla_files, normal_tree="normal"):
     """A `.stdat` the donor's stage code never asks for, or one it asks for
-    that the folder lacks."""
+    that the folder lacks. The tree the Normal form loads also needs the
+    donor's Normal-form names."""
     findings = []
     if not vanilla_files:
         return findings
@@ -900,7 +907,10 @@ def check_stdat_names(config, place, donor, vanilla_files):
                     "%s/%s is never read: %s's stage code reads no .stdat at all."
                     % (directory, name, donor),
                 ))
-        for name in sorted(theirs.get(parts[2], set()) - ours):
+        wanted = set(theirs.get(parts[2], set()))
+        if parts[2] == normal_tree:
+            wanted |= theirs.get("normal", set())
+        for name in sorted(wanted - ours):
             findings.append((
                 "WARN",
                 "%s has no %s; %s's stage code asks for it by name and runs on its "
@@ -1063,7 +1073,7 @@ def build_config(mod_dir, place, donor, forms_present, ships_battle_tree,
         place, donor, tree_sources, vanilla_files, shipped_paths
     )
     for source, targets in stdat_aliases(
-        place, stdat_donor, trees, vanilla_files, shipped_paths
+        place, stdat_donor, trees, vanilla_files, shipped_paths, normal_tree
     ).items():
         aliases.setdefault(source, []).extend(targets)
     for source, targets in share_missing_from_donor(
@@ -1763,7 +1773,7 @@ def lint_stage(mod_dir, arc_index, settings, declared_places, write_config=False
         findings.extend(
             check_found_by_extension(config, place, content_donor, vanilla_files, sources)
         )
-        findings.extend(check_stdat_names(config, place, donor, vanilla_files))
+        findings.extend(check_stdat_names(config, place, donor, vanilla_files, normal_tree))
         findings.extend(check_borrowed_sources_replaced(config, mod_dir, place))
     findings.extend(
         check_stage_config(mod_dir, place, donor if "donor" in settings else None)

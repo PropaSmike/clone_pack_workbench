@@ -150,7 +150,11 @@ For a stage, every `stage.toml` key, and:
   the stage no icon of its own.
 - **Normal form loads** `battle` (`normal_tree`): a stage made only as a
   battle form plays its battle tree in every form, Normal included. Opening
-  a pack with only a battle tree sets it. Blank removes the line.
+  a pack with only a battle tree sets it. Blank removes the line. The Normal
+  form still runs the behaviour donor's Normal-form code, so pick a donor
+  without Normal-form gimmicks (such as `battlefield` or `end`) and set the
+  stage your files come from as **Content donor**. The donor's Normal-form
+  `.stdat` is added to the battle tree under its own name.
 - **Hazards** `off` or `on` (`hazards`): the donor's hazards stay off, or on,
   whatever the Stage Hazards rule says. Blank follows the rule and removes the
   line.
